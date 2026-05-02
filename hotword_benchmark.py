@@ -91,8 +91,8 @@ class HotwordBenchmark:
                 "description": "训练热词 - SeACo-Paraformer模型",
             },
             "contextual_paraformer": {
-                "model": "iic/speech_contextual_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404",
-                "description": "上下文编码热词 - Contextual-Paraformer模型",
+                "model": "iic/speech_paraformer-large-contextual_asr_nat-zh-cn-16k-common-vocab8404",
+                "description": "上下文编码热词 - Contextual-Paraformer模型 (第一代热词方案)",
             },
         }
     
@@ -465,20 +465,33 @@ class HotwordBenchmark:
 一、三种热词模型机制说明
 =========================
 
-1. paraformer (原生热词)
+【模型演进关系】
+FunASR 热词模型经历了三代演进：
+- 第一代: contextual_paraformer (基于CLAS)
+- 第三代: seaco_paraformer (基于SeACo，推荐使用)
+
+1. paraformer (基础模型 - 无热词定制)
    - 机制: 基础的Paraformer模型，依赖模型本身的泛化能力识别热词
    - 特点: 无需额外热词处理，推理速度快，但对特定热词的召回率较低
    - 适用场景: 通用语音识别，热词不明确或频繁变化的场景
+   - 模型: iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch
 
-2. seaco_paraformer (训练热词)
-   - 机制: 通过SeACo (Semantic-Assisted Contrastive) 机制，在训练阶段融入热词信息
-   - 特点: 热词在训练阶段被学习，推理时能更准确地识别
-   - 适用场景: 热词相对固定，需要高准确率识别的专业领域
+2. seaco_paraformer (第三代热词方案 - 推荐)
+   - 机制: 通过SeACo (Semantic-Augmented Contextual) 机制，采用语义增强的上下文热词方案
+   - 特点: 
+     * 较第一代contextual_paraformer有更高的热词召回率
+     * 生效更稳定，训练更灵活
+     * 支持热词权重设置，可以控制热词的生效强度
+   - 适用场景: 热词相对固定，需要高准确率识别的专业领域（医疗、金融、法律等）
+   - 模型: iic/speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch
 
-3. contextual_paraformer (上下文编码热词)
-   - 机制: 通过上下文编码(Contextual Embedding) 动态融入热词信息
-   - 特点: 推理时动态加载热词，灵活性高，支持运行时热词更新
-   - 适用场景: 热词需要动态调整，多场景切换的应用
+3. contextual_paraformer (第一代热词方案)
+   - 机制: 通过CLAS (Contextual Listening and Spelling) 上下文编码动态融入热词信息
+   - 特点: 
+     * 推理时动态加载热词，灵活性高
+     * 已被seaco_paraformer取代，效果和稳定性不如新一代
+   - 适用场景: 热词需要动态调整，多场景切换的应用（兼容旧项目）
+   - 模型: iic/speech_paraformer-large-contextual_asr_nat-zh-cn-16k-common-vocab8404
 """)
         
         print("""
@@ -518,44 +531,67 @@ class HotwordBenchmark:
 三、场景选择建议
 ===============
 
+【推荐优先级】
+生产环境首选: seaco_paraformer (第三代，效果最好，最稳定)
+基线测试用: paraformer (基础模型，速度快)
+兼容旧项目: contextual_paraformer (第一代，已不推荐新项目使用)
+
 场景1: 通用语音识别，热词不固定
   → 推荐: paraformer
   → 理由: 推理速度快，资源占用低，适合日常通用场景
+  → 注意: 此模型不支持热词定制，完全依赖模型泛化能力
 
 场景2: 专业领域（如医疗、金融、法律），热词固定
-  → 推荐: seaco_paraformer
-  → 理由: 热词经过训练优化，准确率最高，适合专业术语识别
+  → 推荐: seaco_paraformer ⭐ 首选
+  → 理由: 
+     * 第三代热词方案，热词召回率最高
+     * 生效稳定，支持热词权重设置
+     * 最适合专业术语识别场景
 
 场景3: 多租户/多场景切换，热词需要动态调整
-  → 推荐: contextual_paraformer
-  → 理由: 支持运行时动态加载热词，灵活性最高
+  → 推荐: seaco_paraformer ⭐ 首选
+  → 理由: 同样支持运行时动态加载热词，且效果比contextual_paraformer更好
+  → 备选: contextual_paraformer (仅用于兼容旧项目)
 
 场景4: 资源受限的边缘设备
   → 推荐: paraformer
   → 理由: 内存占用最低，推理速度最快
+  → 注意: 无热词定制能力
 
 场景5: 实时流式识别
   → 推荐: 根据热词需求选择
-  - 无热词需求: paraformer
-  - 固定热词: seaco_paraformer
-  - 动态热词: contextual_paraformer
+  - 无热词需求: paraformer (速度最快)
+  - 需要热词: 使用seaco_paraformer的流式版本
+
+【热词使用技巧】
+1. 热词数量: 建议不超过10个，过多会影响识别效果
+2. 热词格式: 使用英文逗号分隔，不要加空格
+3. 热词权重: seaco_paraformer支持设置权重，可以控制热词的生效强度
+4. 生效时机: 热词配置在点击「开始识别」的瞬间生效，需确保按正确顺序操作
 """)
         
         print("""
 四、总结
 ======
 
-三种模型各有优劣，选择时应根据：
-1. 热词的固定程度
-2. 对准确率的要求
-3. 系统资源限制
-4. 实时性要求
-5. 场景切换频率
+三种模型的核心对比：
 
-建议：
-- 在实际项目中，先使用paraformer进行基线测试
-- 如热词识别准确率不足，再考虑使用seaco_paraformer或contextual_paraformer
-- 对于生产环境，建议进行充分的AB测试，选择最适合业务场景的模型
+| 模型 | 热词支持 | 推荐程度 | 适用场景 |
+|------|----------|----------|----------|
+| paraformer | ❌ 无 | 基线测试 | 通用语音识别 |
+| seaco_paraformer | ✅ 第三代 | ⭐ 生产首选 | 所有需要热词的场景 |
+| contextual_paraformer | ✅ 第一代 | ⚠️ 兼容旧项目 | 仅用于维护现有系统 |
+
+选择建议：
+1. 新项目需要热词功能: 直接选择 seaco_paraformer
+2. 通用场景无需热词: 使用 paraformer
+3. 维护旧项目: 可以继续使用 contextual_paraformer，但建议逐步迁移到 seaco_paraformer
+
+生产环境最佳实践：
+- 使用 seaco_paraformer + VAD模型 + 标点模型 组合
+- 热词列表保持精简（5-10个效果最佳）
+- 根据业务场景定期更新热词列表
+- 进行充分的AB测试，验证热词效果
 """)
         
         print(f"\n{'#'*60}")
